@@ -1,0 +1,30 @@
+{
+  "base_resolution": "1456x819",
+  "steps": [
+    {"action": "maximize", "desc": "Focus + maximize iRacing UI"},
+    {"action": "wait", "seconds": 1.0},
+    {"action": "press", "keys": ["escape"], "desc": "Dismiss any open dialog/popup"},
+    {"action": "wait", "seconds": 0.5},
+    {"action": "click_xy", "x": 30, "y": 100, "desc": "Select the Racing section (far-left nav) so Quick Actions shows"},
+    {"action": "wait", "seconds": 1.0},
+    {"action": "click_xy", "x": 151, "y": 133, "desc": "Open Test Drive (green Quick Actions button)"},
+    {"action": "wait", "seconds": 2.5},
+    {"action": "click_xy", "x": 397, "y": 225, "desc": "Open car picker (click the car card) — the search box auto-focuses"},
+    {"action": "wait", "seconds": 1.2},
+    {"action": "type", "text": "{car}", "desc": "Type the exact car name into the auto-focused search box"},
+    {"action": "wait", "seconds": 1.5},
+    {"action": "click_xy", "x": 1126, "y": 547, "desc": "Select the single car result (visible without scrolling at this resolution)"},
+    {"action": "wait", "seconds": 1.5},
+    {"action": "click_xy", "x": 727, "y": 225, "desc": "Open track picker (click the track card) — search box auto-focuses"},
+    {"action": "wait", "seconds": 1.2},
+    {"action": "type", "text": "{track}", "desc": "Type the track name into the auto-focused search box"},
+    {"action": "wait", "seconds": 1.5},
+    {"action": "click_xy", "x": 1192, "y": 547, "desc": "Open the config dropdown (chevron on the split Select button — multi-config track)"},
+    {"action": "wait", "seconds": 0.8},
+    {"action": "click_xy", "x": 960, "y": 574, "desc": "Pick config 'Oval' (first menu item)"},
+    {"action": "wait", "seconds": 1.5},
+    {"action": "click_xy", "x": 1171, "y": 441, "desc": "Click green Test Drive at its collapsed-panel position (after a fresh selection the picker panel closes and the launch button sits here) — launch the sim"},
+    {"action": "click_xy", "x": 1171, "y": 615, "desc": "Fallback: green Test Drive at its open-panel position (if this exact car/track/config was already selected, re-picking it leaves the picker panel open and the button sits lower). Whichever position holds the button launches; the other click is a harmless no-op."},
+    {"action": "wait", "seconds": 2.0}
+  ]
+}

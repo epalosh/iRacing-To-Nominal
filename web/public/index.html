@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="color-scheme" content="light" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<title>Leaderboards · iRacing → Nominal</title>
+<style>
+/* ============================================================================
+   Stylesheet copied VERBATIM from the app (iracing_nominal/web/frontend/src/styles.css)
+   so the public board is pixel-identical to the dashboard's Leaderboards view.
+   Only the leaderboard-relevant rules are exercised, but the whole sheet is
+   included unchanged so it never drifts from the source.
+   ========================================================================== */
+:root {
+  --bg-app: #f4f5f7; --bg: #ffffff; --bg-subtle: #f6f7f9; --bg-hover: #eef0f3; --bg-active: #e6e9ed;
+  --border: #e5e8eb; --border-2: #d6dade; --border-3: #c1c7ce;
+  --t0: #15181c; --t1: #3e454e; --t2: #69727c; --t3: #949ba3;
+  --acc: #15181c; --acc-hover: #2c333b; --acc-weak: #ebedf0; --acc-border: #c1c7ce;
+  --ok: #1f9350; --warn: #bd7d10; --bad: #d03a2f; --bad-weak: #fdeceb; --bad-border: #f0c6c1;
+  --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: "JetBrains Mono", "SF Mono", "Consolas", ui-monospace, monospace;
+  --r: 2px;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; font-family: var(--sans); font-size: 12.5px; line-height: 1.4; color: var(--t1);
+  background: var(--bg-app); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+  font-variant-numeric: tabular-nums;
+}
+::selection { background: var(--acc-weak); }
+code { font-family: var(--mono); font-size: 0.9em; background: var(--bg-subtle); padding: 0 4px; border-radius: 2px; }
+::-webkit-scrollbar { width: 11px; height: 11px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border-3); border: 3px solid transparent; background-clip: padding-box; border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: var(--t3); background-clip: padding-box; }
+
+/* View frame */
+.view { padding: 14px 22px 28px; }
+.view-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.view-title { font-size: 15px; font-weight: 700; color: var(--t0); letter-spacing: -0.01em; }
+.view-head-actions { display: flex; align-items: center; gap: 7px; flex: none; }
+.micro { font-size: 10px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--t3); }
+
+/* Panels */
+.panel { background: var(--bg); border: 1px solid var(--border); border-radius: var(--r); }
+.grid { display: grid; gap: 10px; }
+.cols-3 { grid-template-columns: repeat(3, 1fr); }
+.cols-4 { grid-template-columns: repeat(4, 1fr); }
+.cols-5 { grid-template-columns: repeat(5, 1fr); }
+@media (max-width: 1600px) { .cols-5 { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 1320px) { .cols-4, .cols-5 { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 1080px) { .cols-3, .cols-4, .cols-5 { grid-template-columns: 1fr; } }
+
+/* Buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 27px; padding: 0 10px; font-family: var(--sans); font-size: 11.5px; font-weight: 500; color: var(--t0); background: var(--bg); border: 1px solid var(--border-2); border-radius: var(--r); cursor: pointer; user-select: none; white-space: nowrap; text-decoration: none; }
+.btn:hover { background: var(--bg-hover); border-color: var(--border-3); text-decoration: none; }
+.btn:focus-visible { outline: 2px solid var(--acc-border); outline-offset: 1px; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn svg { width: 13px; height: 13px; }
+.btn--ghost { background: transparent; border-color: transparent; color: var(--t1); }
+.btn--ghost:hover { background: var(--bg-hover); color: var(--t0); }
+.btn--sm { height: 23px; padding: 0 9px; font-size: 11px; }
+.btn--icon { width: 27px; padding: 0; }
+.btn--icon.btn--sm { width: 23px; }
+
+/* toggle switch */
+.switch { position: relative; width: 32px; height: 17px; flex: none; border-radius: 999px; background: var(--border-3); cursor: pointer; transition: background 0.12s; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; transition: transform 0.12s; }
+.switch.is-on { background: var(--acc); }
+.switch.is-on::after { transform: translateX(15px); }
+.switch.is-disabled { opacity: 0.45; cursor: not-allowed; }
+.toggle-row { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.toggle-label { display: flex; flex-direction: column; gap: 1px; }
+.toggle-label .t { font-size: 12px; font-weight: 500; color: var(--t0); }
+.toggle-label .d { font-size: 10.5px; color: var(--t2); }
+
+/* Tables */
+table.table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.table thead th { position: sticky; top: 0; z-index: 1; background: var(--bg-subtle); text-align: left; padding: 6px 11px; font-size: 9px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--t3); border-bottom: 1px solid var(--border-2); white-space: nowrap; }
+.table tbody td { padding: 6px 11px; border-bottom: 1px solid var(--border); color: var(--t1); }
+.table tbody tr:hover { background: var(--bg-subtle); }
+.table tbody tr:last-child td { border-bottom: none; }
+.table .num { font-family: var(--mono); text-align: right; white-space: nowrap; }
+.table .laptime { font-family: var(--mono); font-weight: 600; color: var(--t0); }
+.table .rank { font-family: var(--mono); color: var(--t3); width: 40px; }
+.table tr.rank-1 .rank { color: var(--t0); font-weight: 700; }
+.table tr.rank-1 .driver { font-weight: 700; }
+.table .driver { font-weight: 500; color: var(--t0); }
+.col-actions { width: 1%; white-space: nowrap; text-align: right; }
+
+/* Leaderboards — three static per-scenario boards */
+.lb-grid { align-items: start; }
+.lb-board { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.lb-head { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-bottom: 1px solid var(--border); background: var(--bg-subtle); }
+.lb-mark { width: 26px; height: 26px; flex: none; display: grid; place-items: center; border: 1px solid var(--border-2); border-radius: var(--r); color: var(--t2); background: var(--bg); }
+.lb-mark svg { width: 14px; height: 14px; }
+.lb-title { font-size: 12.5px; font-weight: 700; color: var(--t0); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lb-sub { font-size: 10px; color: var(--t2); font-family: var(--mono); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lb-count { margin-left: auto; flex: none; font-family: var(--mono); font-size: 10.5px; color: var(--t2); background: var(--bg); border: 1px solid var(--border); border-radius: var(--r); padding: 1px 7px; }
+.lb-empty { display: grid; place-items: center; padding: 34px 16px; }
+.lb-table { table-layout: fixed; }
+.lb-table th, .lb-table td { padding: 6px 10px; }
+.lb-table .rank { width: 32px; }
+.lb-table th.num, .lb-table td.num { width: 86px; }
+.lb-table .col-actions { width: 38px; padding-left: 0; }
+.lb-table .driver { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Misc */
+.banner { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-radius: var(--r); font-size: 11.5px; border: 1px solid var(--bad-border); background: var(--bad-weak); color: var(--bad); }
+.banner svg { width: 14px; height: 14px; flex: none; }
+.banner--info { border-color: var(--border-2); background: var(--bg-subtle); color: var(--t2); }
+.banner--info svg { display: none; }
+.empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 38px 20px; text-align: center; color: var(--t3); }
+.empty svg { display: none; }
+.empty .e-title { font-size: 12.5px; font-weight: 600; color: var(--t2); }
+.empty .e-sub { font-size: 11.5px; color: var(--t3); max-width: 48ch; }
+.spinner { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--border-3); border-top-color: var(--acc); animation: spin 0.7s linear infinite; display: inline-block; }
+@keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// ---------------------------------------------------------------------------
+// Public mirror of the dashboard's Leaderboards view (LeaderboardsView.tsx).
+// Reads Supabase directly with the PUBLISHABLE key (read-only under RLS — safe to
+// expose). NEVER put the sb_secret_… key here. The boards mirror the
+// [[launch.preset]] entries in config.toml; keep them in sync if those change.
+// ---------------------------------------------------------------------------
+const SUPABASE_URL = "https://vwlthzcionzgpjufruuk.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_lY_jcMfBPgoqQV5y6AJ3eA_y6AT3gwx";
+const REST = SUPABASE_URL.replace(/\/+$/, "") + "/rest/v1";
+
+// Mirror of config.toml [[launch.preset]] (the dashboard's boards).
+const PRESETS = [
+  { name: "Corvette Z06 GT3.R · VIR", car: "Chevrolet Corvette Z06 GT3.R", track: "Virginia International Raceway", config: "Full Course" },
+  { name: "Mazda MX-5 · Okayama", car: "Global Mazda MX-5 Cup", car_match: "Mazda MX-5 Cup", track: "Okayama International Circuit", config: "Full Course" },
+  { name: "Dallara DW12 · Charlotte", car: "Dallara DW-12", car_match: "Dallara DW-12", track: "Charlotte Motor Speedway", config: "Oval" },
+  // Single-config street track — no config filter (track has one layout). Telemetry
+  // records the TrackDisplayName as just "Qualcomm Circuit" (not the UI's parenthetical).
+  { name: "Corvette Z06 GT3.R · Qualcomm", car: "Chevrolet Corvette Z06 GT3.R", track: "Qualcomm Circuit", config: "" },
+  // Tsukuba "2000 Full" records in telemetry as track "Tsukuba Circuit 2k Full" with
+  // an empty config — so match on track_match (track stays the friendly display name).
+  { name: "Corvette Z06 GT3.R · Tsukuba", car: "Chevrolet Corvette Z06 GT3.R", track: "Tsukuba Circuit", track_match: "Tsukuba Circuit 2k Full", config: "" },
+];
+
+const app = document.getElementById("app");
+let bestPerDriver = true;
+let boards = {}; // name -> { records, loading, err }
+
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+// Mirror of iracing_nominal/web/frontend/src/format.ts -> fmtLaptime.
+function fmtLaptime(seconds) {
+  if (seconds == null || seconds < 0) return "—";
+  const minutes = Math.floor(seconds / 60);
+  const secs = seconds - minutes * 60;
+  return minutes ? minutes + ":" + secs.toFixed(3).padStart(6, "0") : secs.toFixed(3);
+}
+
+// Mirror of iracing_nominal/leaderboard.py -> rank_laps (also used by the server).
+function rankLaps(records, opts) {
+  const bestPer = opts && opts.bestPerDriver;
+  const limit = opts && opts.limit != null ? opts.limit : 50;
+  const recs = records.slice().sort((a, b) => a.lap_time_s - b.lap_time_s);
+  const seenPB = new Set();
+  let out = recs.map((r) => {
+    const isPB = !seenPB.has(r.driver);
+    if (isPB) seenPB.add(r.driver);
+    return Object.assign({}, r, { is_personal_best: isPB });
+  });
+  if (bestPer) {
+    const seen = new Set();
+    out = out.filter((r) => (seen.has(r.driver) ? false : (seen.add(r.driver), true)));
+  }
+  return out.slice(0, Math.max(0, limit)).map((r, i) => Object.assign(r, { rank: i + 1 }));
+}
+
+// Lucide-style icons, verbatim paths from components/icons.tsx (CSS sizes them).
+const SVG = (inner) =>
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + inner + "</svg>";
+const iconTrophy = SVG('<path d="M7 4h10v4a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v1a3 3 0 0 0 3 3"/><path d="M17 6h3v1a3 3 0 0 1-3 3"/><path d="M10 13.5V17h4v-3.5"/><path d="M8 20h8M9 17h6l.5 3h-7l.5-3"/>');
+const iconExternal = SVG('<path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>');
+const iconRefresh = SVG('<path d="M20 11a8 8 0 0 0-14-4.5L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14 4.5L20 15"/><path d="M20 20v-5h-5"/>');
+const iconAlert = SVG('<path d="M12 3l9.5 16.5h-19L12 3z"/><line x1="12" y1="10" x2="12" y2="14"/><circle cx="12" cy="17.2" r="0.6" fill="currentColor" stroke="none"/>');
+
+async function fetchBoard(p) {
+  const url = new URL(REST + "/laps");
+  url.searchParams.set("select", "driver,track,track_config,car,lap_time_s,lap_number,run_url,is_session_best,run_rid");
+  url.searchParams.set("order", "lap_time_s.asc");
+  const track = p.track_match || p.track;
+  if (track) url.searchParams.set("track", "eq." + track);
+  const car = p.car_match || p.car;
+  if (car) url.searchParams.set("car", "eq." + car);
+  if (p.config) url.searchParams.set("track_config", "eq." + p.config);
+  url.searchParams.set("limit", "500");
+  const res = await fetch(url, { headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: "Bearer " + SUPABASE_PUBLISHABLE_KEY } });
+  if (!res.ok) throw new Error("HTTP " + res.status + " — " + (await res.text()).slice(0, 160));
+  const rows = await res.json();
+  return rankLaps(rows, { bestPerDriver: bestPerDriver, limit: 50 });
+}
+
+const anyLoading = () => PRESETS.some((p) => boards[p.name] && boards[p.name].loading);
+
+function boardHtml(p) {
+  const st = boards[p.name] || { records: [], loading: true, err: null };
+  const records = st.records || [];
+  const loading = st.loading;
+  const sub = [p.track, p.config].filter(Boolean).join(" · ");
+
+  let inner;
+  if (st.err) {
+    inner = '<div style="padding:11px"><div class="banner">' + iconAlert + "<span>" + esc(st.err) + "</span></div></div>";
+  } else if (loading && records.length === 0) {
+    inner = '<div class="lb-empty"><span class="spinner"></span></div>';
+  } else if (records.length === 0) {
+    inner = '<div class="empty">' + iconTrophy +
+      '<div class="e-title">No laps yet</div>' +
+      '<div class="e-sub">Set a clean lap in this car and track to put a time on the board.</div></div>';
+  } else {
+    const rows = records.map((r, i) => {
+      const open = r.run_url
+        ? '<button class="btn btn--icon btn--sm btn--ghost" title="Open lap in Nominal" data-run-url="' + esc(r.run_url) + '">' + iconExternal + "</button>"
+        : '<button class="btn btn--icon btn--sm btn--ghost" title="No lap link available" disabled>' + iconExternal + "</button>";
+      return '<tr class="' + (r.rank === 1 ? "rank-1" : "") + '">' +
+        '<td class="rank">' + (r.rank || i + 1) + "</td>" +
+        '<td class="driver" title="' + esc(r.driver || "") + '">' + esc(r.driver || "—") + "</td>" +
+        '<td class="num laptime">' + fmtLaptime(r.lap_time_s) + "</td>" +
+        '<td class="col-actions">' + open + "</td>" +
+        "</tr>";
+    }).join("");
+    inner = '<table class="table lb-table"><thead><tr>' +
+      '<th class="rank">#</th><th>Driver</th><th class="num">Lap Time</th><th class="col-actions"></th>' +
+      "</tr></thead><tbody>" + rows + "</tbody></table>";
+  }
+
+  return '<section class="panel lb-board"><header class="lb-head">' +
+    '<span class="lb-mark">' + iconTrophy + "</span>" +
+    '<div style="min-width:0"><div class="lb-title">' + esc(p.car || p.name) + "</div>" +
+    '<div class="lb-sub">' + esc(sub || "—") + "</div></div>" +
+    (!loading ? '<span class="lb-count">' + records.length + "</span>" : "") +
+    "</header>" + inner + "</section>";
+}
+
+function render() {
+  const loadingNow = anyLoading();
+  app.innerHTML =
+    '<div class="view"><div class="view-head">' +
+    '<div class="view-title">Leaderboards</div>' +
+    '<div class="view-head-actions">' +
+    '<div class="toggle-row" id="toggle-bpd">' +
+    '<span role="switch" aria-checked="' + bestPerDriver + '" class="switch' + (bestPerDriver ? " is-on" : "") + '"></span>' +
+    '<div class="toggle-label"><span class="t">Best per driver</span><span class="d">One row per driver</span></div>' +
+    "</div>" +
+    '<button class="btn btn--ghost" id="btn-refresh"' + (loadingNow ? " disabled" : "") + ">" +
+    (loadingNow ? '<span class="spinner"></span>' : iconRefresh) + " Refresh</button>" +
+    "</div></div>" +
+    '<div class="grid cols-5 lb-grid">' + PRESETS.map(boardHtml).join("") + "</div></div>";
+
+  const toggle = document.getElementById("toggle-bpd");
+  if (toggle) toggle.onclick = () => { bestPerDriver = !bestPerDriver; loadAll(); };
+  const refresh = document.getElementById("btn-refresh");
+  if (refresh) refresh.onclick = () => { if (!anyLoading()) loadAll(); };
+  app.querySelectorAll("button[data-run-url]").forEach((b) => {
+    b.onclick = () => { const u = b.getAttribute("data-run-url"); if (u) window.open(u, "_blank", "noopener"); };
+  });
+}
+
+async function loadAll() {
+  for (const p of PRESETS) {
+    const prev = boards[p.name];
+    boards[p.name] = { records: prev ? prev.records : [], loading: true, err: null };
+  }
+  render();
+  await Promise.all(PRESETS.map(async (p) => {
+    try {
+      boards[p.name] = { records: await fetchBoard(p), loading: false, err: null };
+    } catch (e) {
+      boards[p.name] = { records: [], loading: false, err: e instanceof Error ? e.message : String(e) };
+    }
+    render();
+  }));
+}
+
+loadAll();
+</script>
+</body>
+</html>

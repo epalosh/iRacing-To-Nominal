@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.pyc
+node_modules/
+# Built React bundle (regenerate with `npm run build` in web/frontend).
+iracing_nominal/web/static/dist/
+config.toml
+roster.json
+connection_state.json
+screenshots/
+recordings/
+*.log
+*.mkv
+*.mp4

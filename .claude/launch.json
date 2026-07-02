@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "public-leaderboard",
+      "runtimeExecutable": "C:\\Users\\epalo\\iracing-nominal\\.venv\\Scripts\\python.exe",
+      "runtimeArgs": ["-m", "http.server", "8011", "--directory", "C:\\Users\\epalo\\iracing-nominal\\web\\public"],
+      "port": 8011
+    },
+    {
+      "name": "dashboard-dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "C:\\Users\\epalo\\iracing-nominal\\iracing_nominal\\web\\frontend", "run", "dev"],
+      "port": 5173
+    }
+  ]
+}

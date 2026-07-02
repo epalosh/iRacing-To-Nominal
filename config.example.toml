@@ -1,0 +1,149 @@
+# Copy this file to config.toml and fill in your Nominal credentials.
+# config.toml is gitignored and read at startup.
+
+[nominal]
+# API token. Get one from your Nominal profile, or run:
+#   .venv\Scripts\python.exe -m nominal auth set-token
+token = "YOUR_NOMINAL_TOKEN"
+
+# Leave base_url empty to use the SDK default. Set it only if self-hosted or
+# on a non-default cloud (e.g. "https://api.gov.nominal.io/api").
+base_url = ""
+
+# Optional: pin the client to a specific workspace RID.
+workspace_rid = ""
+
+# Telemetry streams into one persistent Nominal DATASET, reused across every run.
+# Leave dataset_rid empty to auto-create a dataset (named dataset_name) on first
+# run; its RID is cached in connection_state.json so later launches reuse it.
+# Set dataset_rid to pin a specific existing dataset.
+dataset_rid = ""
+dataset_name = "iRacing Telemetry"
+
+# Optional: link each session's run to an existing Nominal asset, so runs appear
+# under that asset (whose data scope should include the dataset above).
+# Empty = create standalone runs not tied to an asset.
+asset_rid = ""
+
+[stream]
+# Skip string-valued telemetry on the numeric stream (recommended true).
+numeric_only = true
+
+# --- Channel control: choose exactly what streams to Nominal ---
+# profile picks a bundle of categories:
+#   "essentials"    timing, inputs, motion, position, engine_fuel, session_state
+#   "race_analysis" essentials + tires, suspension, aids, weather
+#   "full"          everything, incl. raw per-opponent CarIdx* expansion (bloaty)
+#   "custom"        nothing on by default — use [stream.categories] / allow / deny
+profile = "essentials"
+
+# Explicit allow/deny globs on fully-expanded channel names (deny > allow > category).
+allow = []
+deny = []
+# Raw per-opponent CarIdx* expansion. Off = stable GapAheadPct/GapBehindPct only.
+expand_opponents = false
+
+# Background batching (the write stream is non-blocking; these control flush).
+# Lower max_wait = lower latency (data reaches Nominal sooner).
+batch_size = 50000
+max_wait_seconds = 0.2
+# Serialization: "json" (default) or "protobuf" (compact binary, needs the
+# nominal[protos] extra: pip install "nominal[protos]").
+data_format = "json"
+
+# Per-category on/off overrides on top of the profile. Categories:
+#   timing inputs motion position engine_fuel session_state
+#   tires suspension aids weather opponents other
+[stream.categories]
+# tires = true
+# opponents = true
+
+[workbook]
+# Clicking a leaderboard lap opens a Nominal workbook for that lap's run. Build a
+# "Lap Analysis" workbook once in the Nominal UI and paste its template RID here;
+# empty = open the run page instead.
+template_rid = ""
+focus_on_lap = true   # kept for back-compat; lap runs already bound their lap
+
+[laps]
+# Every completed lap is always written as a timeline event on the session run.
+# In addition, each VALID lap becomes its own Nominal run ("Lap N - <session>"),
+# a time-slice of the session run that the leaderboard ranks and opens directly.
+enabled = true
+min_lap_time_s = 10.0        # reject impossibly short times (telemetry glitches)
+max_incidents = 0            # incident points allowed during the lap (0 = clean)
+require_clean_surface = true # invalidate if the car went off-track
+exclude_pit_laps = true      # invalidate in-/out-laps (touched pit road)
+
+[lapstore]
+# Shared cloud leaderboard index (Supabase / Postgres). OPTIONAL. When enabled,
+# every valid lap is mirrored into a hosted table so leaderboards are fast, merge
+# across multiple rigs, and can feed a public website. Nominal stays the source of
+# truth for telemetry/video; this is just the ranked index. Leave enabled = false
+# (or the keys blank) to keep the Nominal-native leaderboard.
+#
+# Setup: create a Supabase project, run db/supabase_schema.sql in its SQL editor,
+# paste the project URL + keys below, then seed history from Nominal:
+#   .venv\Scripts\python.exe -m scripts.backfill_lapstore
+enabled = false
+url = ""                   # e.g. "https://abcdefgh.supabase.co"
+# SERVICE-ROLE key: full write access (bypasses row-level security). Keep this only
+# on rigs (config.toml is gitignored); NEVER ship it to the public website.
+write_key = ""
+# ANON/public key: read-only under RLS. Used for dashboard reads (and later the
+# public site). Optional; reads fall back to write_key when blank.
+read_key = ""
+table = "laps"             # must match db/supabase_schema.sql
+facets_view = "lap_facets"
+
+[launch]
+# One-click "Race" buttons: bring up iRacing and (once calibrated) load a preset
+# car+track via Test Drive. iRacing has no launch API, so the click path is UI
+# automation — calibrate anchors with scripts/test_launch.py. Off by default.
+enabled = false
+iracing_ui_path = "C:\\Program Files (x86)\\iRacing\\ui\\iRacingUI.exe"
+ready_timeout = 90
+
+# Add one [[launch.preset]] block per button (cars/tracks you own).
+[[launch.preset]]
+name = "Mazda MX-5 · Okayama"
+car = "Global Mazda MX-5 Cup"
+track = "Okayama Short"
+# recipe_file = "launch/mx5_okayama.json"
+
+[session]
+# Seconds to wait for the "who is racing" prompt before falling back to the
+# default driver (so we never lose telemetry if nobody answers).
+driver_prompt_timeout = 180
+default_driver = "Unknown Driver"
+
+[video]
+# Live video alongside telemetry. Requires GStreamer 1.20+ on PATH and the
+# nominal[video] extra (see README). Disabled by default; set enabled = true to
+# stream screen capture per session. One persistent video resource is created
+# (RID cached in connection_state.json) and the pipeline runs only during runs.
+enabled = false
+
+# Capture source: "display" (screen), "camera", "rtsp", "udp_rtp".
+source = "display"
+monitor_index = 0          # which monitor to capture
+# camera_index = 0         # for source = "camera"
+# url = ""                 # for source = "rtsp"
+# port = 5000              # for source = "udp_rtp"
+
+# Encoding (raw sources only). Rescale + cap fps to keep bitrate/CPU sane.
+resolution = "1280x720"
+fps = 30
+bitrate_kbps = 6000
+codec = "H264"             # H264 or H265
+overlay = false
+
+video_name = "iRacing Screen Capture"
+# video_rid = ""           # pin an existing video; empty = auto-create + cache
+ref_name = "screen"        # asset data-scope name the video is linked under
+                           # (falls back to a per-run ref name if no asset_rid set)
+
+# Tier-B escape hatch: pin a GPU-resident pipeline if the default software-encodes
+# and costs sim FPS. Overrides source + encoding options when set.
+#   custom_pipeline = "d3d11screencapturesrc monitor-index=0 ! d3d11convert ! nvh264enc bitrate=6000 ! h264parse"
+custom_pipeline = ""

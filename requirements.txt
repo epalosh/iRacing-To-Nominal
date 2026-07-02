@@ -1,0 +1,29 @@
+pyirsdk>=1.3.5
+# Pinned: the protobuf streaming path requires nominal-api-protos to match the
+# nominal core (the standalone protos package was later moved into nominal.protos).
+# The [video] extra adds the nominal_video wheel for live WHIP streaming; it also
+# requires a system GStreamer 1.20+ install on PATH (see README, "Live video").
+nominal[protos,video]==1.146.0
+nominal-api-protos==0.1259.1
+
+# Local web dashboard: FastAPI serves the built React UI + a WebSocket for live
+# telemetry; uvicorn[standard] adds the websockets + httptools stack. The engine
+# runs in a background thread of this same process (it must stay on the iRacing PC).
+fastapi>=0.110
+uvicorn[standard]>=0.29
+
+# Optional system-tray icon for the windowless dashboard (open / quit). The app
+# degrades to fully headless if these are absent — reach it by its bookmarked URL.
+pystray>=0.19
+Pillow>=10.0
+
+# One-click iRacing launch (UI automation). Optional: the app degrades gracefully
+# without these (window focus still works; the click path needs them). opencv is
+# what enables confidence-based anchor matching for pyautogui.
+pyautogui>=0.9.54
+opencv-python>=4.8
+
+# Shared cloud leaderboard (optional, [lapstore] in config.toml): mirrors valid laps
+# into Supabase/Postgres over its REST API and serves leaderboard reads from it. Only
+# needed if you enable [lapstore]; the app runs Nominal-native without it.
+httpx>=0.27
