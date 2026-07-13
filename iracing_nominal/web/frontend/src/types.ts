@@ -69,6 +69,14 @@ export interface LaunchProgress {
   ok?: boolean;
 }
 
+// Event/session tags stamped on every recorded lap event (UI-editable, hot-reloaded).
+export interface EventMeta {
+  name: string;
+  session: string;
+  outing: string;
+}
+
+// A switchable streaming destination (dashboard asset toggle).
 export interface Bootstrap {
   app_name: string;
   categories: string[];
@@ -77,6 +85,7 @@ export interface Bootstrap {
   launch: { enabled: boolean; presets: Preset[] };
   workbook_enabled: boolean;
   drivers: string[]; // known driver names (most-recent first)
+  event: EventMeta; // current lap-event tags
 }
 
 export interface LapRecord {

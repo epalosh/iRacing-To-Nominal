@@ -8,7 +8,6 @@ a run that references the dataset over its time window.
 
 from __future__ import annotations
 
-import json
 import logging
 import threading
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -20,7 +19,7 @@ from nominal.core import NominalClient
 from nominal.core.event import EventType
 
 from .config import Config
-from .util import fmt_laptime
+from .util import fmt_laptime, read_state, update_state
 
 log = logging.getLogger(__name__)
 
@@ -85,24 +84,13 @@ class NominalWriter:
     # -- dataset / stream (persistent) ------------------------------------
 
     def _load_saved_rid(self) -> str | None:
-        if self.state_path and self.state_path.exists():
-            try:
-                return json.loads(self.state_path.read_text(encoding="utf-8")).get(
-                    "dataset_rid"
-                )
-            except (OSError, json.JSONDecodeError):
-                return None
-        return None
+        return read_state(self.state_path).get("dataset_rid")
 
     def _save_rid(self, rid: str) -> None:
-        if not self.state_path:
-            return
-        try:
-            self.state_path.write_text(
-                json.dumps({"dataset_rid": rid}, indent=2), encoding="utf-8"
-            )
-        except OSError:
-            log.exception("Could not persist dataset rid")
+        # Merge (not overwrite): connection_state.json is shared with the video
+        # writer (video_rid) and the engine (event_name/event_session), so writing
+        # the whole file here would clobber those keys.
+        update_state(self.state_path, dataset_rid=rid)
 
     def connect(self):
         """Create or fetch the persistent streaming dataset and open the
@@ -113,23 +101,11 @@ class NominalWriter:
         same dataset). Channels are viewable by hierarchy using '.' tiers.
         """
         n = self.cfg.nominal
-        rid = n.dataset_rid or self._load_saved_rid()
-        if rid:
-            try:
-                self.dataset = self.client.get_dataset(rid)
-                log.info("Reusing dataset %s", rid)
-            except Exception:
-                log.warning("Saved dataset %s unavailable; creating a new one", rid)
-                self.dataset = None
-        if self.dataset is None:
-            self.dataset = self.client.create_dataset(
-                n.dataset_name, prefix_tree_delimiter="."
-            )
-            log.info("Created dataset %s (%s)", getattr(self.dataset, "rid", "?"), self.dataset_url)
-            self._save_rid(self.dataset.rid)
 
-        # Optionally bind runs to an existing asset so each session shows up
-        # under that asset (its data scope already includes this dataset).
+        # Optionally bind runs to an existing asset so each session shows up under
+        # that asset. The asset is the SOURCE OF TRUTH for the dataset: we stream into
+        # its own 'iracing' scope, so runs created on the asset resolve the telemetry.
+        self.asset = None
         if n.asset_rid:
             try:
                 self.asset = self.client.get_asset(n.asset_rid)
@@ -138,14 +114,87 @@ class NominalWriter:
                 log.warning("Asset %s unavailable; runs will not be asset-linked", n.asset_rid)
                 self.asset = None
 
+        self.dataset = None
+        if self.asset is not None:
+            try:
+                self.dataset = self.asset.get_dataset(RUN_DATASET_REF)
+                log.info("Using asset's '%s' dataset %s", RUN_DATASET_REF, self.dataset.rid)
+            except Exception:
+                log.info("Asset has no '%s' dataset scope yet; resolving/creating one", RUN_DATASET_REF)
+
+        if self.dataset is None:
+            rid = n.dataset_rid or self._load_saved_rid()
+            if rid:
+                try:
+                    self.dataset = self.client.get_dataset(rid)
+                    log.info("Reusing dataset %s", rid)
+                except Exception:
+                    log.warning("Saved dataset %s unavailable; creating a new one", rid)
+                    self.dataset = None
+            if self.dataset is None:
+                self.dataset = self.client.create_dataset(
+                    n.dataset_name, prefix_tree_delimiter="."
+                )
+                log.info("Created dataset %s (%s)", getattr(self.dataset, "rid", "?"), self.dataset_url)
+                self._save_rid(self.dataset.rid)
+            if self.asset is not None:
+                self._ensure_asset_dataset_scope()
+
+        self._open_stream()
+        return self.dataset
+
+    def _make_stream(self, dataset):
+        """Build (but don't store) a write stream on ``dataset`` with the configured
+        batching/format."""
         df = self.cfg.stream.data_format
-        self.stream = self.dataset.get_write_stream(
+        return dataset.get_write_stream(
             batch_size=self.cfg.stream.batch_size,
             max_wait=timedelta(seconds=self.cfg.stream.max_wait_seconds),
             data_format=(df if df and df != "json" else None),
         )
-        log.info("Write stream open (format=%s, max_wait=%ss)", df, self.cfg.stream.max_wait_seconds)
-        return self.dataset
+
+    def _open_stream(self) -> None:
+        """(Re)open the non-blocking write stream on the current dataset."""
+        self.stream = self._make_stream(self.dataset)
+        log.info(
+            "Write stream open (format=%s, max_wait=%ss)",
+            self.cfg.stream.data_format, self.cfg.stream.max_wait_seconds,
+        )
+
+    def _ensure_asset_dataset_scope(self) -> None:
+        """Guarantee the streaming dataset is in the asset's data scope under
+        ``RUN_DATASET_REF``, so runs created on the asset actually surface telemetry.
+
+        In asset mode ``start_run`` relies on the asset already scoping this dataset
+        (it does NOT call ``run.add_dataset`` — only the standalone-run branch does).
+        A brand-new asset (e.g. on a fresh endpoint) has no such scope, so its runs
+        show no data even though the dataset is full. This self-links the dataset the
+        same way the video writer self-links the video. Idempotent and best-effort:
+        an already-correct scope is left alone; failures only log.
+        """
+        try:
+            scopes = dict(self.asset.list_data_scopes())
+        except Exception:
+            log.exception("Could not read asset data scopes; run data may not surface")
+            return
+        # Already scoped under ANY ref? A pre-existing asset may carry the dataset
+        # under a different ref (e.g. 'default'); adding a second 'iracing' ref for
+        # the same dataset is redundant, so leave the asset untouched.
+        for ref, ds in scopes.items():
+            if getattr(ds, "rid", None) == self.dataset.rid:
+                log.info("Dataset already scoped on asset under '%s'", ref)
+                return
+        try:
+            self.asset.add_dataset(RUN_DATASET_REF, self.dataset)
+            log.info(
+                "Added dataset to asset %s under scope '%s'",
+                self.asset.rid, RUN_DATASET_REF,
+            )
+        except Exception:
+            log.exception(
+                "Failed to add dataset to asset scope '%s'; runs may show no data",
+                RUN_DATASET_REF,
+            )
 
     def enqueue(self, channel: str, ts_ns: int, value: float | int | str) -> None:
         """Non-blocking; the background batcher handles the network.
@@ -245,6 +294,14 @@ class NominalWriter:
             "run_rid": getattr(run, "rid", ""),
             "run_url": getattr(run, "nominal_url", "") or "",
         }
+        # Real-world event/session tags (config-driven). Omitted when blank so
+        # events stay clean when no event is configured.
+        if self.cfg.event.name:
+            properties["Event Name"] = self.cfg.event.name
+        if self.cfg.event.session:
+            properties["Session"] = self.cfg.event.session
+        if self.cfg.event.outing:
+            properties["Outing"] = self.cfg.event.outing
         self._submit(self._do_create_event, run, name, start_ns, lt, properties, labels)
 
     def create_lap_run(
@@ -257,13 +314,20 @@ class NominalWriter:
         driver: str,
         is_session_best: bool = False,
         incidents: int = 0,
+        valid: bool = True,
+        invalid_reason: str = "",
     ) -> None:
-        """Create a standalone run for one **valid** lap.
+        """Create a standalone run for one completed lap (valid or not).
 
         A lap run is a time-slice of the session run over the same dataset, named
         ``Lap N - <session run name>``, so it carries identical channels and (in
         asset mode) video — meaning the pinned Lap Analysis workbook template opens
         it directly from the leaderboard. Offloaded so it never stalls the read loop.
+
+        A run is created for every lap so Nominal holds the full dataset; only
+        **valid** laps (``valid=True``) are mirrored to the shared cloud
+        leaderboard — see :meth:`_mirror_lap_to_store`, which gates on the ``valid``
+        property set below.
         """
         run = self.run
         if run is None:
@@ -283,8 +347,8 @@ class NominalWriter:
             "lap": str(lap),
             "lap_time_s": f"{lt:.3f}",
             "is_session_best": str(bool(is_session_best)).lower(),
-            "valid": "true",
-            "invalid_reason": "",
+            "valid": str(bool(valid)).lower(),
+            "invalid_reason": invalid_reason,
             "incidents": str(int(incidents)),
             # Back-pointers to the parent session run.
             "session_run_rid": getattr(run, "rid", ""),
@@ -341,9 +405,16 @@ class NominalWriter:
         """Best-effort mirror of a freshly created lap run into the shared cloud
         leaderboard index. No-op unless [lapstore] is configured; the upsert swallows
         its own errors, so Nominal stays the source of truth and
-        scripts/backfill_lapstore.py can reconcile any miss."""
+        scripts/backfill_lapstore.py can reconcile any miss.
+
+        Only **valid** laps reach the leaderboard: every lap gets a Nominal run, but
+        an invalid one (penalty/incident, off-track, pit, etc.) is not a
+        leaderboard-eligible time, so it is neither mirrored nor considered for a PB
+        workbook."""
         store = self._lapstore
         if store is None:
+            return
+        if properties.get("valid") != "true":
             return
         run_rid = getattr(lap_run, "rid", "") or ""
         if not run_rid:

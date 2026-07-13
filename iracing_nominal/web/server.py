@@ -66,6 +66,13 @@ class DriverAnswer(BaseModel):
     name: str = ""
 
 
+class EventUpdate(BaseModel):
+    # All optional so the UI can PATCH one field; None leaves that field as-is.
+    name: str | None = None
+    session: str | None = None
+    outing: str | None = None
+
+
 class LaunchRequest(BaseModel):
     name: str
 
@@ -186,6 +193,8 @@ def create_app(
             "selector": _selector_state(engine.current_selector()),
             # Known drivers (most-recent first) — powers the driver autocomplete.
             "drivers": roster.names,
+            # Event/session tags stamped on lap events (UI-editable, hot-reloaded).
+            "event": engine.current_event(),
             "launch": {
                 "enabled": bool(launch_cfg.enabled),
                 "presets": [
@@ -256,6 +265,17 @@ def create_app(
         if name:
             roster.remember(name)
         return {"ok": True}
+
+    # -- event/session tags ------------------------------------------------
+
+    @app.post("/api/event")
+    async def set_event(update: EventUpdate) -> dict:
+        """Hot-swap the event/session tags stamped on future lap events. Applies
+        immediately (the writer reads them live on the next lap) and is persisted so
+        it survives a restart. Works whether or not a run is currently active."""
+        engine: TelemetryEngine = app.state.engine
+        current = engine.set_event(update.name, update.session, update.outing)
+        return {"ok": True, **current}
 
     # -- leaderboards (blocking -> threadpool) -----------------------------
 

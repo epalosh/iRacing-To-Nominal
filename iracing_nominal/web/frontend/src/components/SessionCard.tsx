@@ -25,11 +25,15 @@ export function SessionCard({
   onLaunch,
   ctaLabel = "Race",
   busy = false,
+  locked = false,
 }: {
   s: Session;
   onLaunch: (preset: string) => void;
   ctaLabel?: string;
   busy?: boolean;
+  // A session is already running (iRacing connected) — grey the card out and
+  // block launching until it's closed. Default false (e.g. the onboarding picker).
+  locked?: boolean;
 }) {
   const ready = s.status === "ready";
   const badge = !ready ? (
@@ -40,7 +44,7 @@ export function SessionCard({
     <span className="tag tag--acc">{s.discipline}</span>
   );
   return (
-    <div className={"race-card" + (ready ? "" : " is-soon")}>
+    <div className={"race-card" + (ready ? "" : " is-soon") + (locked ? " is-locked" : "")}>
       <div className="race-field">
         <div className="race-label-row">
           <span className="race-label micro">Car</span>
@@ -66,7 +70,7 @@ export function SessionCard({
         {ready ? (
           <button
             className="btn btn--primary race-launch"
-            disabled={busy}
+            disabled={busy || locked}
             onClick={() => s.preset && onLaunch(s.preset)}
           >
             {busy ? <span className="spinner" /> : <IconPlay />} {ctaLabel}

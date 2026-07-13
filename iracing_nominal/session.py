@@ -12,6 +12,10 @@ from .util import fmt_laptime
 
 log = logging.getLogger(__name__)
 
+# Frames farther apart than this (seconds) are treated as a stall / pause / reconnect
+# rather than real motion, so the Distance odometer never integrates across dead time.
+_MAX_FRAME_GAP_S = 0.5
+
 
 def _slug(text: str) -> str:
     """Lowercase alnum-with-dashes slug for stable session keys."""
@@ -96,6 +100,12 @@ class SessionManager:
         self._lap_went_off = False
         self._lap_touched_pits = False
         self._pending = None  # a completed lap awaiting its settled official lap time
+        # Session odometer (meters). Held at 0 until the first pit-out of the session
+        # (armed), then integrates Speed x dt every frame and never resets. See
+        # _update_distance; reset per run in begin().
+        self._distance_m = 0.0
+        self._distance_armed = False
+        self._last_frame_ns = None
 
     def _notify(self, msg: str) -> None:
         if self.on_event:
@@ -142,6 +152,10 @@ class SessionManager:
         self._incidents_at_lap_start = self._incident_count(reader)
         self._lap_went_off = False
         self._lap_touched_pits = False
+        # Reset the session odometer for the new run/session.
+        self._distance_m = 0.0
+        self._distance_armed = False
+        self._last_frame_ns = ts_ns
         self.active = True
         self._notify(f"Run started: {name}")
 
@@ -177,6 +191,8 @@ class SessionManager:
             return
         # Fold this frame into the in-progress lap's cleanliness flags.
         self._accumulate(reader)
+        # Integrate + stream the cumulative session distance (odometer).
+        self._update_distance(reader, ts_ns, enqueue_driver_channel)
         completed = reader.get("LapCompleted", self._last_completed)
         if (
             isinstance(completed, int)
@@ -263,22 +279,70 @@ class SessionManager:
         )
         if enqueue_driver_channel is not None:
             enqueue_driver_channel("CompletedLapTime", p["end_ns"], lt)
+            # LapTime mirrors the lap time but is stamped at the MIDDLE of the lap's
+            # window so the point sits inside the lap's timeline event
+            # [end - lt, end] (end_ns - lt/2 is that event's center). Matches the
+            # one-time historical backfill so live + historical laps are consistent.
+            enqueue_driver_channel("LapTime", p["end_ns"] - int(round(lt * 1e9 / 2.0)), lt)
         self.writer.lap_event(
             p["lap_num"], lt, p["end_ns"], self.driver,
             is_session_best=is_session_best, valid=valid, invalid_reason=reason,
         )
-        if valid and p["has_window"] and self.laps_cfg.enabled:
+        # Create a discrete lap run for EVERY lap with a time window (valid or
+        # not) so Nominal holds all laps. has_window is the technical prerequisite
+        # for a time-slice run; validity only gates the leaderboard mirror, which
+        # create_lap_run handles from the valid flag passed here.
+        if p["has_window"] and self.laps_cfg.enabled:
             self.writer.create_lap_run(
                 lap=p["lap_num"], lap_time_s=lt,
                 start_ns=p["start_ns"], end_ns=p["end_ns"],
                 driver=self.driver, is_session_best=is_session_best,
                 incidents=p["incidents"],
+                valid=valid, invalid_reason=reason,
             )
         self.last_lap_time = lt
         self.last_lap_num = p["lap_num"]
         best = " ⚡PB-session" if is_session_best else ""
         tag = "" if valid else f" ✗{reason}"
         self._notify(f"Lap {p['lap_num']}: {fmt_laptime(lt)}{best}{tag}")
+
+    # -- session odometer --------------------------------------------------
+
+    def _update_distance(self, reader, ts_ns: int, enqueue) -> None:
+        """Integrate ground speed over time into a cumulative session odometer
+        (meters) and stream it as the ``Distance`` channel every frame.
+
+        The odometer holds at 0 until the first frame the car is off pit road this
+        session (the first pit-out); from then on it accumulates ``Speed`` x dt on
+        every frame and never resets, so it reads total meters travelled since
+        leaving the pits. Later pit stops do NOT reset it. Frame gaps larger than
+        ``_MAX_FRAME_GAP_S`` (a pause / stall / reconnect) are skipped so the
+        odometer never jumps across dead time. Derived like ``CompletedLapTime``, so
+        it streams regardless of the active channel profile.
+        """
+        last, self._last_frame_ns = self._last_frame_ns, ts_ns
+        if not self._distance_armed:
+            if reader.get("OnPitRoad", False):
+                # Still in the pits — hold a flat-zero baseline until the first pit-out.
+                if enqueue is not None:
+                    enqueue("Distance", ts_ns, self._distance_m)
+                return
+            self._distance_armed = True  # first pit-out of the session
+        if last is not None:
+            dt = (ts_ns - last) / 1e9
+            if 0.0 < dt <= _MAX_FRAME_GAP_S:
+                self._distance_m += self._safe_speed(reader) * dt
+        if enqueue is not None:
+            enqueue("Distance", ts_ns, self._distance_m)
+
+    @staticmethod
+    def _safe_speed(reader) -> float:
+        """iRacing ground speed in m/s, clamped to >= 0 (negative = reverse/garbage)."""
+        try:
+            s = float(reader.get("Speed", 0.0))
+        except (TypeError, ValueError):
+            return 0.0
+        return s if s > 0.0 else 0.0
 
     # -- lap validity ------------------------------------------------------
 

@@ -5,7 +5,7 @@
 // racing?"). Bootstrap is fetched once; live state streams over the WebSocket.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
-import type { Bootstrap, Preset } from "./types";
+import type { Bootstrap, EventMeta, Preset } from "./types";
 import { useEngineStream } from "./useEngineStream";
 import { StatusBar, BrandMark } from "./components/StatusBar";
 import { NavRail, pathToView, viewToPath, type ViewId } from "./components/NavRail";
@@ -74,6 +74,9 @@ function Dashboard() {
   }, []);
 
   const [driver, setDriver] = useState<string>(() => localStorage.getItem(DRIVER_KEY) || "");
+  // Event/session tags stamped on every recorded lap. Seeded from bootstrap (which
+  // reflects config.toml / the last saved value); edits hot-reload the live run.
+  const [eventMeta, setEventMeta] = useState<EventMeta>({ name: "", session: "", outing: "" });
   // Known drivers for the autocomplete: the roster from the API, with the current
   // driver folded in so it is always selectable even before the first session.
   const people = useMemo(() => {
@@ -94,7 +97,10 @@ function Dashboard() {
 
   const loadBootstrap = () => {
     setBootErr(null);
-    api.bootstrap().then(setBoot).catch((e) =>
+    api.bootstrap().then((b) => {
+      setBoot(b);
+      if (b.event) setEventMeta(b.event); // seed the event/session tag fields
+    }).catch((e) =>
       setBootErr(e instanceof Error ? e.message : String(e))
     );
   };
@@ -150,6 +156,14 @@ function Dashboard() {
     if (!n) return;
     rememberDriver(n);
     api.renameDriver(n).catch(() => { /* best-effort; local state already updated */ });
+  };
+
+  // Event/session tags edited from the dashboard. Updates local state immediately
+  // (so the fields stay responsive) and hot-reloads the backend, which applies the
+  // tags to the live run's next lap and persists them for future sessions.
+  const onChangeEvent = (next: EventMeta) => {
+    setEventMeta(next);
+    api.setEvent(next.name, next.session, next.outing).catch(() => { /* best-effort */ });
   };
 
   const startLaunch = (presetName: string) => {
@@ -236,7 +250,13 @@ function Dashboard() {
                 onChangeDriver={onChangeDriver}
               />
             )}
-            {view === "channels" && <ChannelsView bootstrap={boot} />}
+            {view === "channels" && (
+              <ChannelsView
+                bootstrap={boot}
+                event={eventMeta}
+                onChangeEvent={onChangeEvent}
+              />
+            )}
             {view === "leaderboards" && <LeaderboardsView bootstrap={boot} />}
           </main>
           <Console logs={logs} linked={connected} />

@@ -1,13 +1,14 @@
 """Cross-run leaderboards, built Nominal-native from lap runs.
 
-Every **valid** lap is written as its own Nominal **run** (see
+Every completed lap is written as its own Nominal **run** (see
 :meth:`~iracing_nominal.nominal_writer.NominalWriter.create_lap_run`) carrying
-``lap_time_s``, ``driver``, ``track``, ``track_config``, ``car`` and a back-pointer
-to its session run. A leaderboard is therefore just a filtered ``search_runs``
-(``kind == "lap"``) ranked client-side by ``lap_time_s`` — no separate database.
-Because each row *is* a lap run that bounds the lap exactly, clicking it opens a
-workbook straight onto that lap. (Invalid laps are recorded only as timeline
-events on the session run, so they never reach the board.)
+``lap_time_s``, ``driver``, ``track``, ``track_config``, ``car``, a ``valid`` flag
+and a back-pointer to its session run. A leaderboard is therefore just a filtered
+``search_runs`` (``kind == "lap"`` **and** ``valid == "true"``) ranked client-side
+by ``lap_time_s`` — no separate database. Because each row *is* a lap run that
+bounds the lap exactly, clicking it opens a workbook straight onto that lap.
+(Invalid laps are still recorded as runs so the full dataset lives in Nominal, but
+the ``valid`` filter keeps them off the board.)
 
 For a shared / public leaderboard across multiple rigs, the same ranked records can
 instead be served from a cloud index — see :mod:`iracing_nominal.lapstore`, which
@@ -95,8 +96,10 @@ class Leaderboard:
         driver: str | None = None,
     ) -> Sequence:
         # Exact-match properties (all must be present on the run). Only include
-        # filters the caller actually set; always restrict to lap runs.
-        props = {"kind": _LAP_KIND}
+        # filters the caller actually set; always restrict to lap runs. Every lap
+        # (valid or not) is now its own run, so the leaderboard must also require
+        # valid=="true" to keep penalized/invalid laps off the board.
+        props = {"kind": _LAP_KIND, "valid": "true"}
         if track:
             props["track"] = track
         if track_config:
@@ -116,6 +119,9 @@ class Leaderboard:
         for run in runs:
             p = dict(getattr(run, "properties", {}) or {})
             if p.get("kind") != _LAP_KIND:
+                continue
+            # Invalid laps are runs too now, but never leaderboard entries.
+            if p.get("valid") != "true":
                 continue
             start_ns = int(getattr(run, "start", 0) or 0)
             end = getattr(run, "end", None)

@@ -164,6 +164,21 @@ class LapsCfg:
 
 
 @dataclass
+class EventCfg:
+    """Real-world event/session metadata stamped onto every recorded lap event.
+
+    Purely descriptive tags (e.g. a hardware-test event and its session) added as
+    properties to each lap's timeline event so laps can be grouped/filtered in
+    Nominal by the real session they were driven in. Change these per event/session;
+    a blank value is omitted from the event properties entirely.
+    """
+
+    name: str = ""
+    session: str = ""
+    outing: str = ""
+
+
+@dataclass
 class WorkbookCfg:
     # RID of a "Lap Analysis" workbook template built once in the Nominal UI.
     # When set, clicking a leaderboard lap instantiates this template against the
@@ -206,6 +221,7 @@ class Config:
     laps: LapsCfg
     launch: LaunchCfg
     lapstore: LapStoreCfg = field(default_factory=LapStoreCfg)
+    event: EventCfg = field(default_factory=EventCfg)
 
 
 def load_config(path: str | Path) -> Config:
@@ -316,6 +332,13 @@ def load_config(path: str | Path) -> Config:
         presets=presets,
     )
 
+    ev = data.get("event", {})
+    event = EventCfg(
+        name=(ev.get("name") or "").strip(),
+        session=(ev.get("session") or "").strip(),
+        outing=(ev.get("outing") or "").strip(),
+    )
+
     ls = data.get("lapstore", {})
     ls_url = _clean(ls.get("url")) or ""
     ls_write = _clean(ls.get("write_key")) or ""
@@ -341,4 +364,5 @@ def load_config(path: str | Path) -> Config:
         laps=laps,
         launch=launch,
         lapstore=lapstore,
+        event=event,
     )

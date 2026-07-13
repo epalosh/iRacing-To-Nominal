@@ -303,6 +303,10 @@ table.table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .race-card { display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--border-2); border-radius: var(--r); padding: 13px; transition: border-color 0.12s, box-shadow 0.12s; }
 .race-card:not(.is-soon):hover { border-color: var(--border-3); box-shadow: 0 4px 16px rgba(20, 24, 28, 0.06); }
 .race-card.is-soon { opacity: 0.62; background: var(--bg-subtle); }
+/* Locked: a live iRacing session blocks quick-starting another. Grey out and
+   suppress the hover affordance so the cards read as non-interactive. */
+.race-card.is-locked { opacity: 0.45; }
+.race-card.is-locked:hover { border-color: var(--border-2); box-shadow: none; }
 .race-top { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 
 .race-field { margin-bottom: 12px; }
@@ -573,6 +577,22 @@ table.table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .driver-cmb--hero .cmb-item-tag { font-size: 14px; }
 .driver-cmb--hero .cmb-add { font-size: 24px; padding: 16px 18px; gap: 16px; }
 .driver-cmb--hero .cmb-add-plus { width: 32px; height: 32px; font-size: 22px; }
+
+/* event/session tag fields under the hero driver box */
+.event-meta { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 16px; }
+.event-meta .field { flex: 1 1 200px; }
+.event-meta-hint { flex: 1 1 100%; margin: 0; color: var(--t3); }
+
+/* streaming-target toggle (which Nominal asset telemetry goes to) */
+.asset-toggle { margin-top: 16px; display: flex; flex-direction: column; gap: 6px; }
+.asset-toggle > .micro { color: var(--t3); }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 3px; background: var(--bg-hover); border: 1px solid var(--border-2); border-radius: var(--r); }
+.seg-btn { flex: 1 1 auto; padding: 6px 12px; border: none; background: transparent; color: var(--t1); font-family: var(--sans); font-size: 12.5px; border-radius: calc(var(--r) - 2px); cursor: pointer; white-space: nowrap; }
+.seg-btn:hover:not(:disabled) { color: var(--t0); background: var(--bg); }
+.seg-btn.is-active { background: var(--bg); color: var(--t0); font-weight: 600; box-shadow: 0 1px 2px rgba(20, 24, 28, 0.10); }
+.seg-btn:disabled { cursor: default; }
+.seg-btn:disabled:not(.is-active) { opacity: 0.45; }
+.asset-toggle .event-meta-hint { margin-top: 2px; }
 
 /* combobox: input + filtered menu with a pinned "add new person" row */
 .cmb { position: relative; width: 100%; }

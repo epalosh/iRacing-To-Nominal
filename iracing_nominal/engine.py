@@ -16,6 +16,7 @@ from typing import Any, Callable
 
 from .channel_profiles import ChannelSelector
 from .channels import build_car_index_map, iter_channels
+from .setup import iter_setup_channels
 from .config import Config
 from .nominal_writer import NominalWriter
 from .reader import TelemetryReader
@@ -66,6 +67,11 @@ class TelemetryEngine:
         self._session = None
         # Live channel selector; swappable from the UI mid-stream (atomic reassign).
         self._selector = self._initial_selector()
+        # Live event/session tags stamped on every lap event. UI-editable and hot-
+        # reloaded: the writer reads cfg.event live per lap, so a set_event() takes
+        # effect on the next lap with no restart. A saved UI value wins over
+        # config.toml, mirroring the channel selector.
+        self._load_saved_event()
 
     def _log(self, msg: str) -> None:
         self._emit("log", msg)
@@ -100,6 +106,60 @@ class TelemetryEngine:
             f"Channels updated — {len(selector.enabled)} categories"
             + (" (opponents expanded)" if selector.expand_opponents else "")
         )
+
+    def _load_saved_event(self) -> None:
+        """Apply any UI-saved event/session tags over the config defaults."""
+        saved = read_state(self.state_path)
+        if "event_name" in saved:
+            self.cfg.event.name = str(saved.get("event_name") or "")
+        if "event_session" in saved:
+            self.cfg.event.session = str(saved.get("event_session") or "")
+        if "event_outing" in saved:
+            self.cfg.event.outing = str(saved.get("event_outing") or "")
+
+    def current_event(self) -> dict:
+        """The event/session/outing tags currently stamped on lap events."""
+        return {
+            "name": self.cfg.event.name,
+            "session": self.cfg.event.session,
+            "outing": self.cfg.event.outing,
+        }
+
+    def set_event(
+        self,
+        name: str | None = None,
+        session: str | None = None,
+        outing: str | None = None,
+        *,
+        persist: bool = True,
+    ) -> dict:
+        """Update the event/session tags stamped on future lap events (UI hot-swap).
+
+        Mutates the shared config in place; the writer reads ``cfg.event`` live on
+        every lap, so the change lands on the next recorded lap with no restart —
+        the same live-reassign approach used for the driver and channel selector.
+        A ``None`` argument leaves that field unchanged. Persisted (like the channel
+        selector) so the choice survives a restart. Returns the new values.
+        """
+        if name is not None:
+            self.cfg.event.name = name.strip()
+        if session is not None:
+            self.cfg.event.session = session.strip()
+        if outing is not None:
+            self.cfg.event.outing = outing.strip()
+        if persist and self.state_path:
+            update_state(
+                self.state_path,
+                event_name=self.cfg.event.name,
+                event_session=self.cfg.event.session,
+                event_outing=self.cfg.event.outing,
+            )
+        self._log(
+            f"Event tags updated — Event: {self.cfg.event.name or '—'} · "
+            f"Session: {self.cfg.event.session or '—'} · "
+            f"Outing: {self.cfg.event.outing or '—'}"
+        )
+        return self.current_event()
 
     def provide_driver(self, name: str) -> None:
         try:
@@ -170,6 +230,8 @@ class TelemetryEngine:
         current_sid = None
         car_map: dict[int, str] = {}
         last_sess_update = -1
+        setup_channels: list[tuple[str, float]] = []  # cached flattened car setup
+        last_setup_ns = 0                              # ts of last setup emit (~1 Hz)
         pts = 0
         run_points = 0
         window_start = time.monotonic()
@@ -191,6 +253,8 @@ class TelemetryEngine:
                 current_sid = reader.get("SessionUniqueID")
                 car_map = {}
                 last_sess_update = -1
+                setup_channels = []
+                last_setup_ns = 0
                 run_points = 0
             elif change == "disconnected":
                 self._log("iRacing disconnected.")
@@ -220,6 +284,15 @@ class TelemetryEngine:
             if sess_update != last_sess_update:
                 car_map = build_car_index_map(reader.ir)
                 last_sess_update = sess_update
+                # Car setup (rear wing angle, pressures, camber, ...) lives in the
+                # session-info YAML and only *changes* when a setup is (re)loaded, so
+                # re-read + cache it here (parsing the YAML every tick is expensive).
+                # The cached values are streamed at ~1 Hz below.
+                try:
+                    setup_channels = list(iter_setup_channels(reader.ir))
+                except Exception:
+                    setup_channels = []
+                    log.exception("Error reading car setup channels")
 
             try:
                 n = 0
@@ -237,6 +310,15 @@ class TelemetryEngine:
                 writer.enqueue("DriverId", ts, self._driver_id)
                 writer.enqueue("Driver", ts, self._driver)
                 n += 2
+
+                # Car setup values, streamed ~once per second. They rarely change,
+                # but a steady low-rate channel is easier to query/align than sparse
+                # change-only points. Cache is refreshed on session-info change above.
+                if setup_channels and ts - last_setup_ns >= 1_000_000_000:
+                    for ch, val in setup_channels:
+                        writer.enqueue(ch, ts, val)
+                        n += 1
+                    last_setup_ns = ts
 
                 session.on_frame(
                     reader,

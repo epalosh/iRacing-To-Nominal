@@ -56,6 +56,13 @@ export const api = {
   remember: (name: string) =>
     postJson("/api/driver/remember", { name }).then(unwrap<{ ok: boolean }>),
 
+  // Hot-swap the event/session/outing tags stamped on future lap events. Applies
+  // live (next lap) and persists across restarts. Works with or without an active run.
+  setEvent: (name: string, session: string, outing: string) =>
+    postJson("/api/event", { name, session, outing }).then(
+      unwrap<{ ok: boolean; name: string; session: string; outing: string }>
+    ),
+
   launch: (name: string) =>
     postJson("/api/launch", { name }).then(unwrap<{ started: boolean }>),
 

@@ -123,7 +123,7 @@ function Board({
                         onClick={() => onOpen(r, key)}
                         disabled={opening !== null}
                       >
-                        {opening === key ? <span className="spinner" /> : "Create workbook"}
+                        {opening === key ? <span className="spinner" /> : "Create"}
                       </button>
                     )}
                   </td>

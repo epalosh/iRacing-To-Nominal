@@ -2,9 +2,10 @@
 // then commit. Mirrors POST /api/channels (whole-selector replace).
 import { useMemo, useState } from "react";
 import { api } from "../api";
-import type { Bootstrap, SelectorState } from "../types";
+import type { Bootstrap, EventMeta, SelectorState } from "../types";
 import { CATEGORY_DESC, CATEGORY_GROUPS, CATEGORY_LABELS } from "../catalog";
 import { Banner, Panel, Switch } from "../components/primitives";
+import { EventMetaFields } from "../components/EventMetaFields";
 import { IconCheck, IconRefresh } from "../components/icons";
 
 const parseGlobs = (text: string): string[] =>
@@ -18,7 +19,15 @@ const eqSet = (a: Set<string>, b: Set<string>) =>
 const eqArr = (a: string[], b: string[]) =>
   a.length === b.length && a.every((x, i) => x === b[i]);
 
-export function ChannelsView({ bootstrap }: { bootstrap: Bootstrap }) {
+export function ChannelsView({
+  bootstrap,
+  event,
+  onChangeEvent,
+}: {
+  bootstrap: Bootstrap;
+  event: EventMeta;
+  onChangeEvent: (next: EventMeta) => void;
+}) {
   const [applied, setApplied] = useState<SelectorState>(bootstrap.selector);
   const [enabled, setEnabled] = useState<Set<string>>(new Set(bootstrap.selector.enabled));
   const [allow, setAllow] = useState(bootstrap.selector.allow.join("\n"));
@@ -94,6 +103,10 @@ export function ChannelsView({ bootstrap }: { bootstrap: Bootstrap }) {
       {err && <div style={{ marginBottom: 16 }}><Banner>{err}</Banner></div>}
 
       <div className="grid">
+        <Panel title="Event Tags">
+          <EventMetaFields event={event} onChange={onChangeEvent} />
+        </Panel>
+
         <Panel
           title="Channel Categories"
           flush

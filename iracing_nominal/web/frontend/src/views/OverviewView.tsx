@@ -56,6 +56,9 @@ export function OverviewView({
 }) {
   const sim = !!status?.connected;
   const run = !!status?.run_active;
+  // A live iRacing session (sim connected, or a run already streaming) locks the
+  // quick-start cards: a new session can't begin until the current one is closed.
+  const locked = sim || run;
 
   // Same five-session slate as the onboarding picker (real presets first, then
   // "coming soon" placeholders). Launching hands off to the full-screen loader.
@@ -108,11 +111,20 @@ export function OverviewView({
             Launch is disabled. Set <code>[launch].enabled = true</code> and add presets in <code>config.toml</code>.
           </Banner>
         ) : (
-          <div className="race-grid">
-            {sessions.map((s) => (
-              <SessionCard key={s.id} s={s} onLaunch={onLaunch} />
-            ))}
-          </div>
+          <>
+            {locked && (
+              <div style={{ marginBottom: 14 }}>
+                <Banner intent="info">
+                  An iRacing session is running. Close the current session to start a new one.
+                </Banner>
+              </div>
+            )}
+            <div className={"race-grid" + (locked ? " is-locked" : "")}>
+              {sessions.map((s) => (
+                <SessionCard key={s.id} s={s} onLaunch={onLaunch} locked={locked} />
+              ))}
+            </div>
+          </>
         )}
       </div>
     </div>
