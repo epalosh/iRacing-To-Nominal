@@ -76,7 +76,8 @@ copy config.example.toml config.toml
 #   then edit config.toml — set nominal.token (and base_url if NOT on the
 #   gov cloud; the SDK default is https://api.gov.nominal.io/api).
 
-# 3. Build the dashboard (needs Node.js 18+; one-time, then on UI changes)
+# 3. (Optional) Rebuild the dashboard - only if you change the front end.
+#    The built bundle is committed, so a fresh clone already runs without Node.
 cd iracing_nominal\web\frontend
 npm install
 npm run build          # -> iracing_nominal/web/static/dist (served by the app)
@@ -166,6 +167,82 @@ windowless tray app at every logon:
 powershell -ExecutionPolicy Bypass -File scripts\install_autostart.ps1
 # remove with:  ... install_autostart.ps1 -Remove
 ```
+
+## Multi-user (every account on one PC)
+
+Both scripts above are **per-user**: they write to the calling user's Desktop and
+Startup folder, so each account that wants the app runs them once. That works
+only if the app itself sits where every account can reach it.
+
+**It must not live in a user profile.** `C:\Users\<name>\...` is readable by that
+user and Administrators only, so an install under one profile is invisible to
+every other account. The app also writes `config.toml`, `roster.json`,
+`connection_state.json` and its log *next to the code*, so the install directory
+has to be **writable**, not just readable — which rules out `Program Files`.
+
+The intended layout, all on all-users paths:
+
+```
+C:\ProgramData\iRacingNominal\
+  app\         <- this repo (config.toml, roster.json, state, log live here)
+  python312\   <- the interpreter the venv is built from
+  app\.venv\   <- created from ..\..\python312\python.exe
+```
+
+Set it up once, from an account with admin rights:
+
+```powershell
+# 1. Shared root, writable by every account
+mkdir C:\ProgramData\iRacingNominal
+icacls C:\ProgramData\iRacingNominal /grant "BUILTIN\Users:(OI)(CI)M" /T
+
+# 2. Put Python somewhere all accounts can read. Either install Python 3.12
+#    with "for all users", or copy an existing per-user install:
+xcopy "%LOCALAPPDATA%\Programs\Python\Python312" C:\ProgramData\iRacingNominal\python312 /E /I
+
+# 3. Clone + build the venv from the SHARED interpreter (a venv is not
+#    relocatable - pyvenv.cfg hardcodes both the base and its own path)
+cd C:\ProgramData\iRacingNominal
+git clone https://github.com/epalosh/iRacing-To-Nominal.git app
+cd app
+..\python312\python.exe -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+
+# 4. Shortcuts for every account, present and future (prompts for UAC once)
+powershell -ExecutionPolicy Bypass -File scripts\install_allusers.ps1
+# remove with:  ... install_allusers.ps1 -Remove
+```
+
+`install_allusers.ps1` writes to the **Public Desktop, All Users Start Menu and
+All Users Startup** folders, so accounts that have never logged in yet get the
+app too. Those folders are Administrators-only, hence the one UAC prompt. The
+per-user scripts still work from the shared path if you'd rather opt accounts in
+one at a time.
+
+### What all accounts share, and what they don't
+
+`config.toml` sits in the install directory, so **every account uses the same
+credentials** — the same `nominal.token`, the same Supabase keys, the same
+Nominal workspace. Any user of this PC can read that file, so treat the shared
+install as trusted-users-only. The same is true of `roster.json` and the lap
+history: one shared roster, one shared leaderboard, regardless of who is logged in.
+
+### Two runtime limits worth knowing
+
+**The app must run in the same Windows session as iRacing.** The SDK's
+memory-mapped file is `Local\IRSDKMemMapFileName` — the `Local\` namespace is
+per-session, so a copy running under account A cannot see iRacing running under
+account B. There is no single background instance that serves everyone; whoever
+is racing runs their own.
+
+**The single-instance guard is machine-wide, not per-session.** It works by
+binding `127.0.0.1:8000`, and loopback is shared across sessions. With Fast User
+Switching (two accounts logged in at once), the second launch sees the port taken
+and just opens the browser onto the *first* account's dashboard instead of
+starting its own. That is usually what you want — it stops two copies fighting
+over one Nominal run and one video stream. If you genuinely need concurrent
+instances, give each account its own port with the `IRN_PORT` environment
+variable.
 
 ## Configuration (`config.toml`)
 
