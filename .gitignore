@@ -2,8 +2,8 @@
 __pycache__/
 *.pyc
 node_modules/
-# Built React bundle (regenerate with `npm run build` in web/frontend).
-iracing_nominal/web/static/dist/
+# Built React bundle IS committed: it lets anyone clone and run the app without
+# Node.js installed. Regenerate with `npm run build` in web/frontend after UI edits.
 config.toml
 roster.json
 connection_state.json
